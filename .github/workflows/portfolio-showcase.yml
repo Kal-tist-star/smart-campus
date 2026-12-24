@@ -4,6 +4,8 @@ on:
     branches: [main, 'docs/portfolio-showcase-20261224']
     paths:
       - 'docs/showcase/capture.py'
+      - 'docs/showcase/compose.capture.yaml'
+      - 'docs/showcase/mysql-client.cnf'
       - '.github/workflows/portfolio-showcase.yml'
       - 'frontend/**'
       - 'backend/**'
@@ -17,6 +19,8 @@ jobs:
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      COMPOSE_FILE: compose.yaml:docs/showcase/compose.capture.yaml
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
