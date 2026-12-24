@@ -1,0 +1,6 @@
+# Optional isolated screenshot setup; invoke alongside the root compose.yaml.
+# Ensures every synthetic initialization script is read as UTF-8.
+services:
+  db:
+    volumes:
+      - ./docs/showcase/mysql-client.cnf:/etc/mysql/conf.d/campus-utf8-client.cnf:ro
