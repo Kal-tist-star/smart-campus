@@ -1,0 +1,102 @@
+name: Portfolio showcase verification
+on:
+  push:
+    branches: [main, 'docs/portfolio-showcase-20261224']
+    paths:
+      - 'docs/showcase/capture.py'
+      - '.github/workflows/portfolio-showcase.yml'
+      - 'frontend/**'
+      - 'backend/**'
+      - 'compose.yaml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare ephemeral demo credentials
+        shell: bash
+        run: |
+          db_password=$(openssl rand -hex 24)
+          jwt_secret=$(openssl rand -hex 32)
+          echo "::add-mask::$db_password"
+          echo "::add-mask::$jwt_secret"
+          echo "DB_PASSWORD=$db_password" >> "$GITHUB_ENV"
+          echo "JWT_SECRET=$jwt_secret" >> "$GITHUB_ENV"
+          echo "AI_PROVIDER=ollama" >> "$GITHUB_ENV"
+      - name: Launch fresh synthetic MySQL and Redis
+        shell: bash
+        run: |
+          docker compose up -d
+          for attempt in $(seq 1 90); do
+            if docker compose exec -T db mysql -h 127.0.0.1 -u campus_demo --password="$DB_PASSWORD" -D smart_campus -N -e 'SELECT COUNT(*) FROM sys_user' 2>/dev/null | grep -q '^4$'; then
+              echo "Synthetic database ready"
+              break
+            fi
+            if [ "$attempt" = 90 ]; then
+              docker compose logs --tail 60 db
+              exit 1
+            fi
+            sleep 3
+          done
+          other=$(docker compose exec -T db mysql -h 127.0.0.1 -u campus_demo --password="$DB_PASSWORD" -D smart_campus -N -e "SELECT id FROM student WHERE student_no <> '9000001' LIMIT 1" 2>/dev/null | tr -d '\r')
+          [[ "$other" =~ ^[0-9]+$ ]]
+          echo "FOREIGN_DEMO_ID=$other" >> "$GITHUB_ENV"
+      - name: Build backend
+        working-directory: backend
+        run: mvn -B -DskipTests package
+      - name: Install and build frontend
+        working-directory: frontend
+        run: npm ci && npm run build
+      - name: Prepare screenshot runner
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-noto-cjk
+          python -m pip install --disable-pip-version-check playwright==1.51.0 Pillow==11.1.0
+          google-chrome --version
+      - name: Launch isolated application
+        shell: bash
+        run: |
+          java -jar backend/target/smart-campus-backend-0.0.1-SNAPSHOT.jar > "$RUNNER_TEMP/backend.log" 2>&1 &
+          for attempt in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:8080/v3/api-docs >/dev/null; then break; fi
+            if [ "$attempt" = 90 ]; then tail -n 60 "$RUNNER_TEMP/backend.log"; exit 1; fi
+            sleep 2
+          done
+          (cd frontend; npm run dev -- --strictPort) > "$RUNNER_TEMP/frontend.log" 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:5173/ >/dev/null; then break; fi
+            if [ "$attempt" = 30 ]; then tail -n 40 "$RUNNER_TEMP/frontend.log"; exit 1; fi
+            sleep 2
+          done
+      - name: Capture actual UI and test resource authorization
+        run: python docs/showcase/capture.py
+      - name: Publish screenshot evidence artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-showcase
+          path: showcase-artifacts/
+          if-no-files-found: warn
+      - name: Tear down isolated database
+        if: always()
+        run: docker compose down -v
