@@ -1,0 +1,57 @@
+server:
+  port: ${SERVER_PORT:8080}
+  address: ${SERVER_ADDRESS:127.0.0.1}
+
+spring:
+  application:
+    name: smart-campus
+
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://${DB_HOST:127.0.0.1}:${DB_PORT:13306}/smart_campus?serverTimezone=Asia/Shanghai&useUnicode=true&characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${DB_USERNAME:campus_demo}
+    password: ${DB_PASSWORD}
+
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:16379}
+
+mybatis-plus:
+  configuration:
+    log-impl: org.apache.ibatis.logging.nologging.NoLoggingImpl
+
+jwt:
+  # Required local environment variable; no repository default.
+  secret: ${JWT_SECRET}
+  expiration: 86400000
+
+ollama:
+  base-url: ${OLLAMA_BASE_URL:http://127.0.0.1:11434}
+  # 日常演示默认 qwen3:4b(内存占用/推理速度均衡);对比实验切回 qwen3:8b 或云端 deepseek
+  model: qwen3:4b
+  embedding-model: bge-m3
+
+deepseek:
+  base-url: https://api.deepseek.com
+  api-key: ${DEEPSEEK_API_KEY:}
+  model: deepseek-chat
+
+ai:
+  # 大模型服务商:ollama(本地) / deepseek(云端)
+  # 公开演示默认为纯本地；显式启用 DeepSeek 时，仅制度类提问走云端。
+  # DEEPSEEK_API_KEY 缺失时自动全量回落本地 Ollama(断网也能跑)。
+  # 纯离线演示为默认；无需云端 API Key。
+  provider: ${AI_PROVIDER:ollama}
+  top-k: 3
+
+# 当前学期:选课/退课/补选只对当前学期课程开放
+app:
+  current-semester: ${CURRENT_SEMESTER:2026-2027-1}
+
+# 审批演示规则:选课窗口为空表示"窗口内";配置日期后,当前日期在窗口外则触发
+# 退课"任课教师 -> 教务处"两级审批。具体规则以学校正式文件为准。
+approval:
+  drop-window:
+    start: ${APPROVAL_DROP_START:}
+    end: ${APPROVAL_DROP_END:}

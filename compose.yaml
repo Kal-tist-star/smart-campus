@@ -1,0 +1,35 @@
+services:
+  db:
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: smart_campus
+      MYSQL_USER: campus_demo
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in local environment or .env}
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+    ports:
+      - "127.0.0.1:13306:3306"
+    volumes:
+      - campus-db:/var/lib/mysql
+      - ./backend/src/main/resources/sql/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - ./backend/src/main/resources/sql/week2.sql:/docker-entrypoint-initdb.d/02-base.sql:ro
+      - ./backend/src/main/resources/sql/week3.sql:/docker-entrypoint-initdb.d/03-course.sql:ro
+      - ./backend/src/main/resources/sql/demo_base.sql:/docker-entrypoint-initdb.d/04-invented-samples.sql:ro
+      - ./backend/src/main/resources/sql/week4.sql:/docker-entrypoint-initdb.d/05-rag.sql:ro
+      - ./backend/src/main/resources/sql/week5.sql:/docker-entrypoint-initdb.d/06-ai-log.sql:ro
+      - ./backend/src/main/resources/sql/week7.sql:/docker-entrypoint-initdb.d/07-approval.sql:ro
+      - ./backend/src/main/resources/sql/week8.sql:/docker-entrypoint-initdb.d/08-notices.sql:ro
+      - ./backend/src/main/resources/sql/week9.sql:/docker-entrypoint-initdb.d/09-roster.sql:ro
+      - ./backend/src/main/resources/sql/week10.sql:/docker-entrypoint-initdb.d/10-course-drop.sql:ro
+      - ./backend/src/main/resources/sql/week11_snapshot.sql:/docker-entrypoint-initdb.d/11-snapshot.sql:ro
+      - ./backend/src/main/resources/sql/week_schedule.sql:/docker-entrypoint-initdb.d/12-schedule.sql:ro
+      - ./backend/src/main/resources/sql/attendance.sql:/docker-entrypoint-initdb.d/13-attendance.sql:ro
+      - ./backend/src/main/resources/sql/warning.sql:/docker-entrypoint-initdb.d/14-warning.sql:ro
+      - ./backend/src/main/resources/sql/phase_ab.sql:/docker-entrypoint-initdb.d/15-phase-ab.sql:ro
+      - ./backend/src/main/resources/sql/phase_c.sql:/docker-entrypoint-initdb.d/16-phase-c.sql:ro
+      - ./backend/src/main/resources/sql/phase_d.sql:/docker-entrypoint-initdb.d/17-phase-d.sql:ro
+  cache:
+    image: redis:7
+    ports:
+      - "127.0.0.1:16379:6379"
+volumes:
+  campus-db:

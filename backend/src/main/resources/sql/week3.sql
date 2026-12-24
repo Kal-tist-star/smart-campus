@@ -1,0 +1,50 @@
+-- 第 3 周:选课/成绩/公告/操作日志
+SET NAMES utf8mb4;
+USE smart_campus;
+
+-- 课程表增加选课相关字段(只执行一次)
+ALTER TABLE course
+    ADD COLUMN schedule_time VARCHAR(30) DEFAULT NULL COMMENT '上课时间(如:周一1-2节)',
+    ADD COLUMN capacity INT DEFAULT 50 COMMENT '选课容量',
+    ADD COLUMN semester VARCHAR(20) DEFAULT NULL COMMENT '学期',
+    ADD COLUMN selected_count INT DEFAULT 0 COMMENT '已选人数';
+
+-- 选课记录表(含成绩)
+CREATE TABLE IF NOT EXISTS selection (
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    student_id BIGINT NOT NULL COMMENT '学生ID',
+    course_id BIGINT NOT NULL COMMENT '课程ID',
+    score DECIMAL(5,1) DEFAULT NULL COMMENT '成绩',
+    score_type VARCHAR(10) NOT NULL DEFAULT 'normal' COMMENT '成绩类型: normal/retake/rebuild(正常/补考/重修)',
+    status TINYINT NOT NULL DEFAULT 1 COMMENT '状态: 1已选 0已退',
+    select_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '选课时间',
+    create_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_student_course (student_id, course_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='选课记录表';
+
+-- 公告表
+CREATE TABLE IF NOT EXISTS notice (
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    title VARCHAR(100) NOT NULL COMMENT '公告标题',
+    content TEXT COMMENT '公告内容',
+    target_type VARCHAR(20) NOT NULL DEFAULT 'ALL' COMMENT '目标受众: ALL/CLASS/ROLE',
+    target_value VARCHAR(50) DEFAULT NULL COMMENT '目标值(班级ID或角色名)',
+    publisher_id BIGINT DEFAULT NULL COMMENT '发布人ID',
+    create_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '发布时间',
+    update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='公告表';
+
+-- 操作日志表
+CREATE TABLE IF NOT EXISTS operation_log (
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    user_id BIGINT DEFAULT NULL COMMENT '操作人ID',
+    username VARCHAR(50) DEFAULT NULL COMMENT '操作人用户名',
+    operation VARCHAR(100) DEFAULT NULL COMMENT '操作描述',
+    method VARCHAR(200) DEFAULT NULL COMMENT '方法名',
+    params VARCHAR(1000) DEFAULT NULL COMMENT '参数',
+    create_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '操作时间',
+    PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='操作日志表';
