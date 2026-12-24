@@ -25,3 +25,7 @@
 2. JDK 17 / Maven：backend 目录运行 `mvn test`。
 3. Node.js / npm：frontend 目录运行 `npm ci` 和 `npm run build`。
 4. 在运行环境中使用本地 Swagger 或前端，分别登录各个虚构角色。学生账号请求 `GET /api/student/me`，使用返回的学生编号查询 `GET /api/selection/gpa?studentId=<本人编号>`，再查询其他编号；预期前者成功、后者被拒绝。不要向真实学校系统发出测试请求。
+
+## 后续真实浏览器验收 · 2026-12-24
+
+GitHub Actions 在新隔离 Compose 环境完成实际前后端构建、启动、学生和管理员登录、学生成绩界面、AI 助手入口与看板渲染，以及本人 GPA HTTP 200 / 另一虚构学生 GPA HTTP 403 的复测。此轮 6 项检查通过，未重跑历史 333 项 Maven 测试，也未调用真实大模型。见 [真实截图与验证复现](showcase/README.md) 和 [成功的 CI](https://github.com/Kal-tist-star/smart-campus/actions/runs/51575708263)。
