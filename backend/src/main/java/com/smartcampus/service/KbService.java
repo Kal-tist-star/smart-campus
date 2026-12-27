@@ -42,6 +42,8 @@ public class KbService {
     private static final int MAX_CHUNK = 400;
     private static final int BATCH_SIZE = 16;
     private static final String INDEX_REVISION = "v2:";
+    private static final String UPLOAD_PRIVATE = "upload/";
+    private static final String UPLOAD_PUBLIC = "upload-public/";
     /** 相似度阈值:低于该值的片段视为不相关,纯闲聊问题不带知识库上下文 */
     private static final double MIN_SCORE = 0.45;
 
@@ -127,7 +129,8 @@ public class KbService {
         }
         try {
             List<KbChunk> rows = kbChunkMapper.selectList(null);
-            if (rows.isEmpty() || rows.stream().anyMatch(r -> r.getSource() == null
+            if (rows.isEmpty() || rows.stream().noneMatch(r -> r.getSource() != null && r.getSource().startsWith(INDEX_REVISION + "kb/"))
+                    || rows.stream().anyMatch(r -> r.getSource() == null
                     || !r.getSource().startsWith(INDEX_REVISION))) {
                 // 旧索引可能含私有公告或过时制度。整批重建成功前不发布任何旧片段。
                 indexAll();
@@ -224,7 +227,7 @@ public class KbService {
                     .collect(Collectors.toMap(n -> "notice/" + n.getId(), n -> n, (a, b) -> a));
             for (Chunk c : chunks) {
                 Notice notice = visible.get(c.source);
-                if (c.source.startsWith("kb/") || (notice != null
+                if (c.source.startsWith("kb/") || (!policiesOnly && c.source.startsWith(UPLOAD_PUBLIC)) || (notice != null
                         && c.text.equals(noticeText(notice))
                         && c.title.equals("教务公告:" + notice.getTitle()))) {
                     hit.add(c);
@@ -288,9 +291,19 @@ public class KbService {
      * @return fileName / source / chunks（本次写入片段数）/ totalChunks（知识库总片段数）
      */
     public Map<String, Object> ingestDocument(String fileName, String text) {
+        return ingestDocument(fileName, text, false);
+    }
+
+    /** Explicitly confirmed campus-wide documents can be retrieved locally, never by cloud policy search. */
+    public synchronized Map<String, Object> ingestDocument(String fileName, String text, boolean publicForCampus) {
+        if (indexing.get()) {
+            throw new IllegalStateException("知识库正在初始化或重建，请稍后上传");
+        }
         if (fileName == null || fileName.isBlank()) {
             throw new IllegalArgumentException("缺少文件名");
         }
+        if (fileName.length() > 180 || fileName.contains("/") || fileName.contains("\\"))
+            throw new IllegalArgumentException("文件名过长或包含路径，请修改文件名");
         if (text == null || text.isBlank()) {
             throw new IllegalArgumentException("文件没有可索引的文字内容");
         }
@@ -309,7 +322,7 @@ public class KbService {
         } catch (Exception e) {
             throw new RuntimeException("向量化失败，请确认本地 Ollama 与 bge-m3 模型已启动：" + e.getMessage(), e);
         }
-        String source = "upload/" + fileName;
+        String source = (publicForCampus ? UPLOAD_PUBLIC : UPLOAD_PRIVATE) + fileName;
         List<KbChunk> rows = new ArrayList<>(parts.size());
         try {
             for (int i = 0; i < parts.size(); i++) {
@@ -326,7 +339,8 @@ public class KbService {
         }
         transactions.executeWithoutResult(status -> {
             kbChunkMapper.delete(new LambdaQueryWrapper<KbChunk>()
-                    .eq(KbChunk::getSource, INDEX_REVISION + source));
+                    .in(KbChunk::getSource, INDEX_REVISION + UPLOAD_PRIVATE + fileName,
+                            INDEX_REVISION + UPLOAD_PUBLIC + fileName, UPLOAD_PRIVATE + fileName));
             rows.forEach(kbChunkMapper::insert);
         });
         // 增量写库后刷新内存检索缓存；其它来源片段原样保留
@@ -335,6 +349,7 @@ public class KbService {
         data.put("fileName", fileName);
         data.put("source", source);
         data.put("chunks", rows.size());
+        data.put("publicForCampus", publicForCampus);
         data.put("totalChunks", chunks.size());
         log.info("上传文档增量索引完成: {} -> {} 段", fileName, rows.size());
         return data;
@@ -355,9 +370,14 @@ public class KbService {
             Map<String, Object> item = grouped.computeIfAbsent(src, k -> {
                 Map<String, Object> m = new LinkedHashMap<>();
                 m.put("source", k);
-                m.put("title", k.startsWith("upload/") ? k.substring("upload/".length()) : k);
+                boolean publicUpload = k.startsWith(UPLOAD_PUBLIC);
+                boolean uploaded = publicUpload || k.startsWith(UPLOAD_PRIVATE);
+                m.put("title", uploaded ? k.substring(k.indexOf('/') + 1) : k);
                 m.put("chunks", 0);
-                m.put("uploaded", k.startsWith("upload/"));
+                m.put("uploaded", uploaded);
+                m.put("publicForCampus", publicUpload);
+                m.put("scope", publicUpload ? "校内公开 · 仅本地检索"
+                        : uploaded ? "未授权公开 · 不参与检索" : "随附制度");
                 return m;
             });
             item.put("chunks", ((Integer) item.get("chunks")) + 1);
@@ -405,6 +425,19 @@ public class KbService {
         List<Chunk> allChunks = new ArrayList<>(docChunks);
         allChunks.addAll(noticeChunks);
 
+        // 3) 上传文件的已提取片段是持久化内容而非可丢弃缓存。
+        // 重建同一批向量，保留原可见范围；旧上传不会被静默公开。
+        for (KbChunk row : kbChunkMapper.selectList(null)) {
+            String source = row.getSource();
+            if (source == null) continue;
+            String relative = source.startsWith(INDEX_REVISION) ? source.substring(INDEX_REVISION.length())
+                    : source.startsWith(UPLOAD_PRIVATE) ? source : "";
+            // 非版本化旧资料只可作为未公开内容保留。
+            if (!(relative.startsWith(UPLOAD_PRIVATE) || relative.startsWith(UPLOAD_PUBLIC))
+                    || row.getContent() == null || row.getContent().isBlank()) continue;
+            allTexts.add(row.getContent());
+            allChunks.add(new Chunk("upload-" + row.getId(), row.getTitle(), relative, row.getContent(), null));
+        }
         List<double[]> vectors = embedBatches(allTexts);
         List<KbChunk> rows = new ArrayList<>();
         for (int i = 0; i < allChunks.size(); i++) {
@@ -557,11 +590,16 @@ public class KbService {
                 .retrieve()
                 .body(String.class);
         JsonNode arr = objectMapper.readTree(resp).path("embeddings");
+        if (!arr.isArray() || arr.size() != texts.size())
+            throw new IllegalStateException("向量服务返回数量与文本数量不一致");
         List<double[]> result = new ArrayList<>(arr.size());
         for (JsonNode row : arr) {
+            if (!row.isArray() || row.isEmpty()) throw new IllegalStateException("向量服务返回空向量");
             double[] v = new double[row.size()];
             for (int j = 0; j < row.size(); j++) {
+                if (!row.get(j).isNumber()) throw new IllegalStateException("向量服务返回非数字值");
                 v[j] = row.get(j).asDouble();
+                if (!Double.isFinite(v[j])) throw new IllegalStateException("向量服务返回非有限数值");
             }
             result.add(v);
         }
@@ -570,11 +608,11 @@ public class KbService {
 
     /** 余弦相似度 */
     private double cosine(double[] a, double[] b) {
-        if (a == null || b == null || a.length == 0 || b.length == 0) {
+        if (a == null || b == null || a.length == 0 || a.length != b.length) {
             return 0;
         }
-        // 换过 embedding 模型时新旧向量维度可能不一致，取较短长度，避免越界
-        int n = Math.min(a.length, b.length);
+        // 不同维度的向量不可比较；需重建索引，而不是截断凑相似度。
+        int n = a.length;
         double dot = 0, na = 0, nb = 0;
         for (int i = 0; i < n; i++) {
             dot += a[i] * b[i];

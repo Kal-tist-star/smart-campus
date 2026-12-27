@@ -31,6 +31,9 @@
         </template>
       </el-upload>
 
+      <el-alert type="info" :closable="false" show-icon title="仅上传可向全校师生公开的制度或指南，不得上传个人信息、成绩或内部材料。公开文档仅参与本地模型检索，不会发送到云端。">
+        <el-checkbox v-model="publicForCampus">我确认该文档可在校内公开检索</el-checkbox>
+      </el-alert>
       <div class="upload-actions">
         <el-button type="primary" :loading="uploading" :disabled="!fileList.length" @click="submitUpload">
           开始上传并解析
@@ -65,6 +68,7 @@
           </el-table-column>
           <el-table-column prop="source" label="来源文件" min-width="220" show-overflow-tooltip />
           <el-table-column prop="chunks" label="切片数" width="100" />
+          <el-table-column prop="scope" label="检索范围" min-width="160" />
           <el-table-column label="更新时间" width="170">
             <template #default="{ row }">{{ row.updateTime ? formatDateTime(row.updateTime) : '-' }}</template>
           </el-table-column>
@@ -86,6 +90,7 @@ const SUPPORTED_EXT = ['.pdf', '.docx', '.txt', '.md']
 
 const uploadRef = ref(null)
 const fileList = ref([])
+const publicForCampus = ref(false)
 const uploading = ref(false)
 const uploadResult = ref(null)
 const uploadError = ref('')
@@ -157,6 +162,7 @@ async function submitUpload() {
   try {
     const formData = new FormData()
     formData.append('file', file)
+    formData.append('publicForCampus', String(publicForCampus.value))
     // 不手动设置 Content-Type，交给浏览器补 multipart boundary
     const data = await aiApi.kbUpload(formData)
     uploadResult.value = {
@@ -164,8 +170,9 @@ async function submitUpload() {
       chunks: data?.chunks ?? 0,
       totalChunks: data?.totalChunks ?? 0
     }
-    ElMessage.success('上传并解析成功')
+    ElMessage.success(data?.publicForCampus ? '上传成功，已授权校内本地检索' : '上传成功，未授权公开检索')
     fileList.value = []
+    publicForCampus.value = false
     await Promise.all([loadDocuments(), loadStatus()])
   } catch (e) {
     const status = e?.response?.status
@@ -173,7 +180,7 @@ async function submitUpload() {
       ? '文件过大，请拆分后再上传'
       : status === 415
         ? '文件格式不受支持，请转换为 PDF / DOCX / TXT / MD'
-        : '上传失败，请检查文件是否损坏后重试'
+        : '上传失败，请检查文档、模型服务与知识库状态后重试'
   } finally {
     uploading.value = false
   }
@@ -182,7 +189,7 @@ async function submitUpload() {
 async function rebuild() {
   try {
     await ElMessageBox.confirm(
-      '重建会用当前文档目录重新切片，期间智能助手可能短暂缺少知识库引用，确认继续？',
+      '重建将重新向量化随附制度、公告及已上传的持久片段，保留上传文档及其可见范围；失败保留旧索引。确认继续？',
       '重建知识库索引',
       { type: 'warning', confirmButtonText: '开始重建', cancelButtonText: '取消' }
     )

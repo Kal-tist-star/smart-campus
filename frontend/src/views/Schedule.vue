@@ -3,8 +3,7 @@
     <header class="sc-page-head">
       <h1 class="sc-page-title">{{ pageTitle }}</h1>
       <el-select v-model="semester" style="width:200px" @change="load">
-        <el-option label="2026-2027-1 当前" value="2026-2027-1" />
-        <el-option label="2025-2026-2 历史" value="2025-2026-2" />
+        <el-option v-for="option in SEMESTER_OPTIONS" :key="option.value" :label="option.label" :value="option.value" />
       </el-select>
     </header>
 
@@ -105,7 +104,7 @@ import { useRoute } from 'vue-router'
 import { actualPeriod, mondayOf } from '../utils/schedule'
 import { ref, computed, onMounted, watch } from 'vue'
 import { coursePeriods, scheduleSlots, sectionRange } from '../utils/schedule'
-import { CURRENT_SEMESTER } from '../utils/semester'
+import { CURRENT_SEMESTER, SEMESTER_OPTIONS } from '../utils/semester'
 import { scheduleApi } from '../api/index'
 import { getRole, ROLE } from '../utils/auth'
 

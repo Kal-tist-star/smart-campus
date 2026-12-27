@@ -27,6 +27,7 @@ services:
       - ./backend/src/main/resources/sql/phase_ab.sql:/docker-entrypoint-initdb.d/15-phase-ab.sql:ro
       - ./backend/src/main/resources/sql/phase_c.sql:/docker-entrypoint-initdb.d/16-phase-c.sql:ro
       - ./backend/src/main/resources/sql/phase_d.sql:/docker-entrypoint-initdb.d/17-phase-d.sql:ro
+      - ./backend/src/main/resources/sql/demo_academic.sql:/docker-entrypoint-initdb.d/18-demo-academic.sql:ro
   cache:
     image: redis:7
     ports:

@@ -45,6 +45,7 @@ public class SecurityConfig {
                         // 若不放行会抛 AccessDeniedException 并打断已经发完的流,前端表现为永远等不到结束
                         .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                         .requestMatchers("/api/auth/login").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/config/semester").permitAll()
                         .requestMatchers("/swagger-ui/**", "/v3/api-docs/**", "/swagger-ui.html").permitAll()
                         // 生产分享包由后端直接托管前端静态文件（无需 Node）
                         .requestMatchers(HttpMethod.GET, "/", "/index.html", "/favicon.ico",

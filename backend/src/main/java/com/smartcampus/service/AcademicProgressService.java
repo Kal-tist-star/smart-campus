@@ -184,9 +184,12 @@ public class AcademicProgressService {
 
     private List<Map<String, Object>> facts(List<Attempt> attempts, Set<String> inProgress) {
         List<Map<String, Object>> rows = new ArrayList<>();
+        var names = registry.courses(attempts.stream().map(Attempt::courseId).filter(Objects::nonNull).distinct().toList());
         for (Attempt a : attempts) {
             var row = new LinkedHashMap<String, Object>();
             row.put("code", a.code());
+            var course = a.courseId() == null ? null : names.get(a.courseId());
+            row.put("name", course == null ? null : course.name());
             row.put("category", a.category());
             row.put("semester", a.semester());
             row.put("kind", a.kind());

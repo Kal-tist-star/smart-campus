@@ -10,8 +10,7 @@
               <span class="ai-star">✨</span>AI 推荐课程
             </el-button>
             <el-select v-model="semester" placeholder="当前学期" @change="changeSemester" style="width: 210px">
-              <el-option label="2026-2027-1 当前" value="2026-2027-1" />
-              <el-option label="2025-2026-2 历史" value="2025-2026-2" />
+              <el-option v-for="option in SEMESTER_OPTIONS" :key="option.value" :label="option.label" :value="option.value" />
             </el-select>
             <el-input v-model="keyword" placeholder="搜索课程名" clearable style="width: 200px"
                       @keyup.enter="search" @clear="search">
@@ -150,7 +149,7 @@ import { ElMessage } from 'element-plus'
 import { approvalApi, aiApi, courseApi, selectionApi } from '../../api'
 import { useSelfStudent } from '../../composables/useSelf'
 import { getRole, ROLE } from '../../utils/auth'
-import { CURRENT_SEMESTER } from '../../utils/semester'
+import { CURRENT_SEMESTER, SEMESTER_OPTIONS } from '../../utils/semester'
 import { scheduleConflict } from '../../utils/schedule'
 import ApprovalFormDialog from '../../components/ai/ApprovalFormDialog.vue'
 import CoursePlanDialog from '../../components/CoursePlanDialog.vue'

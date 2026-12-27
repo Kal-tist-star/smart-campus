@@ -1,7 +1,7 @@
 name: Portfolio showcase verification
 on:
   push:
-    branches: [main, 'docs/portfolio-showcase-20261224']
+    branches: [main, 'docs/portfolio-showcase-20261224', 'hardening/graduation-ux-20261227']
     paths:
       - 'docs/showcase/capture.py'
       - 'docs/showcase/compose.capture.yaml'
@@ -67,7 +67,7 @@ jobs:
           echo "FOREIGN_DEMO_ID=$other" >> "$GITHUB_ENV"
       - name: Build backend
         working-directory: backend
-        run: mvn -B -DskipTests package
+        run: mvn -B package
       - name: Install and build frontend
         working-directory: frontend
         run: npm ci && npm run build

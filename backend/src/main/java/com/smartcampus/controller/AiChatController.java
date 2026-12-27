@@ -152,13 +152,14 @@ public class AiChatController {
     @PostMapping("/kb/upload")
     @PreAuthorize("hasRole('ADMIN')")
     @OperationLog("知识库上传文档")
-    public Result<Map<String, Object>> kbUpload(@RequestParam("file") MultipartFile file) {
+    public Result<Map<String, Object>> kbUpload(@RequestParam("file") MultipartFile file,
+                                                @RequestParam(defaultValue = "false") boolean publicForCampus) {
         String fileName = file.getOriginalFilename();
         if (fileName == null || fileName.isBlank()) {
             fileName = "未命名文档";
         }
         String text = documentTextExtractor.extract(file);
-        return Result.ok(kbService.ingestDocument(fileName, text));
+        return Result.ok(kbService.ingestDocument(fileName, text, publicForCampus));
     }
 
     /** 已索引文档清单(仅管理员)：按来源聚合片段数 */

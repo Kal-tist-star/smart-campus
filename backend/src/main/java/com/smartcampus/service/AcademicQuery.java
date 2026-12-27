@@ -21,7 +21,9 @@ record AcademicQuery(String semester, boolean cumulative) {
     static AcademicQuery parse(String message) {
         if (message == null) return null;
         String q = message.strip().replaceAll("\\s+|[？?。！!]+$", "")
-                .replaceFirst("^(请问|请帮我查一下|帮我查一下|查一下|查询)", "");
+                .replaceFirst("^(请问|请帮我查一下|帮我查一下|查一下|查询|我(?:现在|目前)?想(?:知道|了解|查一下))", "")
+                .replaceFirst("^[，,：:]", "")
+                .replaceFirst("[，,；;](?:有(?:什么|哪些)(?:提升|提高|学习)建议|(?:怎么|如何)(?:提升|提高)(?:绩点|GPA)?)$", "");
         Matcher term = TERM.matcher(q);
         String semester = null;
         if (term.find()) {

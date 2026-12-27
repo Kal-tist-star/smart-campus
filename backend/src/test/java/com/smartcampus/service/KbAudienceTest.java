@@ -108,4 +108,74 @@ class KbAudienceTest {
         // 低权限轮询 /kb/status 不得触发初始化（否则等于放大重建重试）
         verifyNoInteractions(rows);
     }
+    @Test
+    void campusApprovedUploadsAreLocalOnlyAndLegacyRemainsPrivate() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("http://localhost");
+        MockRestServiceServer http = MockRestServiceServer.bindTo(builder).build();
+        for (int i = 0; i < 2; i++) {
+            http.expect(requestTo("http://localhost/api/embed"))
+                    .andRespond(withSuccess("{\"embeddings\":[[1,0]]}", MediaType.APPLICATION_JSON));
+        }
+        NoticeService notices = mock(NoticeService.class);
+        KbChunkMapper rows = mock(KbChunkMapper.class);
+        KbService kb = new KbService(builder.build(), notices, rows, mock(TransactionTemplate.class));
+        ReflectionTestUtils.setField(kb, "topK", 5);
+        when(rows.selectList(null)).thenReturn(List.of(
+                chunk("v2:upload-public/公开制度.md", "公开文档", "公开本文"),
+                chunk("v2:upload/旧材料.md", "待核实材料", "私有正文"),
+                chunk("v2:kb/学分.md", "随附制度", "静态段落")));
+        when(notices.list(org.mockito.ArgumentMatchers.<Wrapper<Notice>>any())).thenReturn(List.of());
+        assertEquals(2, kb.search("查询").size());
+        assertTrue(kb.searchPolicies("查询").stream().allMatch(x -> x.getSource().startsWith("kb/")));
+        http.verify();
+    }
+
+    @Test
+    void differentEmbeddingDimensionsDoNotProduceFalseMatches() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("http://localhost");
+        MockRestServiceServer http = MockRestServiceServer.bindTo(builder).build();
+        http.expect(requestTo("http://localhost/api/embed"))
+                .andRespond(withSuccess("{\"embeddings\":[[1,0,0]]}", MediaType.APPLICATION_JSON));
+        NoticeService notices = mock(NoticeService.class);
+        KbChunkMapper rows = mock(KbChunkMapper.class);
+        KbService kb = new KbService(builder.build(), notices, rows, mock(TransactionTemplate.class));
+        ReflectionTestUtils.setField(kb, "topK", 3);
+        when(rows.selectList(null)).thenReturn(List.of(chunk("v2:kb/学分.md", "制度", "旧维度")));
+        when(notices.list(org.mockito.ArgumentMatchers.<Wrapper<Notice>>any())).thenReturn(List.of());
+        assertTrue(kb.search("查询").isEmpty());
+        http.verify();
+    }
+    @Test
+    void rebuildReembedsPersistedUploadsAndPreservesVisibility() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("http://localhost");
+        MockRestServiceServer http = MockRestServiceServer.bindTo(builder).build();
+        http.expect(org.springframework.test.web.client.ExpectedCount.manyTimes(),
+                requestTo("http://localhost/api/embed")).andRespond(request -> {
+            String json = ((org.springframework.mock.http.client.MockClientHttpRequest) request).getBodyAsString();
+            int n = new com.fasterxml.jackson.databind.ObjectMapper().readTree(json).path("input").size();
+            String result = "{\"embeddings\":[" + String.join(",", java.util.Collections.nCopies(n, "[1,0]")) + "]}";
+            return withSuccess(result, MediaType.APPLICATION_JSON).createResponse(request);
+        });
+        NoticeService notices = mock(NoticeService.class);
+        KbChunkMapper mapper = mock(KbChunkMapper.class);
+        TransactionTemplate tx = mock(TransactionTemplate.class);
+        doAnswer(inv -> {
+            java.util.function.Consumer<org.springframework.transaction.TransactionStatus> job = inv.getArgument(0);
+            job.accept(mock(org.springframework.transaction.TransactionStatus.class));
+            return null;
+        }).when(tx).executeWithoutResult(any());
+        when(mapper.selectList(null)).thenReturn(List.of(
+                chunk("v2:upload-public/公开.md", "公开文档", "自定义制度"),
+                chunk("v2:upload/旧材料.md", "旧材料", "待确认正文")));
+        when(notices.list(org.mockito.ArgumentMatchers.<Wrapper<Notice>>any())).thenReturn(List.of());
+        KbService kb = new KbService(builder.build(), notices, mapper, tx);
+        ReflectionTestUtils.setField(kb, "topK", 1000);
+        ReflectionTestUtils.setField(kb, "embeddingModel", "test");
+        assertEquals(true, kb.rebuild().get("ready"));
+        var inserted = org.mockito.ArgumentCaptor.forClass(KbChunk.class);
+        verify(mapper, atLeast(2)).insert(inserted.capture());
+        assertTrue(inserted.getAllValues().stream().anyMatch(x -> x.getSource().equals("v2:upload-public/公开.md") && x.getContent().equals("自定义制度")));
+        assertTrue(inserted.getAllValues().stream().anyMatch(x -> x.getSource().equals("v2:upload/旧材料.md") && x.getContent().equals("待确认正文")));
+        http.verify();
+    }
 }

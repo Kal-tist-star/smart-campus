@@ -38,7 +38,7 @@
             </div>
           </div>
           <el-progress :percentage="percent" :show-text="false" :stroke-width="6" aria-label="已获学分占方案总要求比例" />
-          <p class="faint progress-note">已获 {{ data.summary.earned }} / {{ data.summary.total }} 学分，剩余要求 {{ data.summary.remaining }} 学分<template v-if="data.summary.extraCredits">，另有方案外已获 {{ data.summary.extraCredits }} 学分不计入课程组</template>。</p>
+          <p class="faint progress-note">已获 {{ data.summary.earned }} / {{ data.summary.total }} 学分，尚未获学分 {{ Math.max(0, data.summary.total - data.summary.earned) }}，其中扣除在修及待认定后仍需安排 {{ data.summary.remaining }} 学分<template v-if="data.summary.extraCredits">，另有方案外已获 {{ data.summary.extraCredits }} 学分不计入课程组</template>。</p>
 
           <div class="two-col">
             <el-card shadow="never" class="groups">
@@ -50,7 +50,7 @@
                 </el-table-column>
                 <el-table-column label="在修" width="70"><template #default="{ row }">{{ num(row.inProgress) }}</template></el-table-column>
                 <el-table-column label="状态" width="90">
-                  <template #default="{ row }"><el-tag size="small" :type="row.met ? 'success' : 'warning'">{{ row.met ? '已达标' : '缺 ' + num(row.remaining) }}</el-tag></template>
+                  <template #default="{ row }"><el-tag size="small" :type="row.met ? 'success' : 'warning'">{{ row.met ? '已达标' : row.remaining === 0 ? '在修待通过' : '待安排 ' + num(row.remaining) }}</el-tag></template>
                 </el-table-column>
               </el-table>
             </el-card>
@@ -94,7 +94,9 @@
           <template #header><span>已有修读记录</span></template>
           <el-empty v-if="!data.facts.length" description="暂无已登记成绩" :image-size="60" />
           <el-table v-else :data="data.facts" size="small">
-            <el-table-column prop="code" label="课程编号" width="130" />
+            <el-table-column label="课程" min-width="130">
+              <template #default="{ row }">{{ row.name || '课程名称待核实' }}<small class="faint" style="display:block">{{ row.code }}</small></template>
+            </el-table-column>
             <el-table-column prop="semester" label="学期" width="120" />
             <el-table-column prop="kind" label="类型" width="100" />
             <el-table-column label="成绩" width="90"><template #default="{ row }">{{ row.score ?? '—' }}</template></el-table-column>
@@ -299,7 +301,7 @@ const tone = s => ({ PASSED: 'success', IN_PROGRESS: 'primary', PENDING_RECOGNIT
 const kindLabel = k => ({ NORMAL: '普通修读', RESIT: '补考', RETAKE: '重修', MAKEUP: '补修', EQUIVALENT: '替代认定' })[k] || k
 const summaryRows = computed(() => data.value?.summary ? [
   { label: '已获学分', value: num(data.value.summary.earned) }, { label: '在修学分', value: num(data.value.summary.inProgress) },
-  { label: '待认定学分', value: num(data.value.summary.pendingRecognition) }, { label: '剩余要求', value: num(data.value.summary.remaining) }
+  { label: '待认定学分', value: num(data.value.summary.pendingRecognition) }, { label: '仍需安排', value: num(data.value.summary.remaining) }
 ] : [])
 const percent = computed(() => data.value?.summary?.total ? Math.min(100, Math.round(data.value.summary.earned / data.value.summary.total * 100)) : 0)
 

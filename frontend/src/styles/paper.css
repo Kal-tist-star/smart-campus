@@ -421,7 +421,8 @@ button, input, textarea, select { font-family: inherit; }
 .el-table th.el-table__cell { padding-block: 10px; }
 .el-table .el-table-fixed-column--right { background-color: var(--sc-surface); }
 .el-tag { border-radius: 4px; }
-.el-dialog, .el-message-box { max-width: calc(100vw - 24px); }
+.el-dialog { max-width: calc(100vw - 24px); }
+.el-message-box { width: 480px; max-width: calc(100vw - 24px); }
 button:enabled, select { cursor: pointer; }
 button:disabled { cursor: default; }
 @media (max-width: 760px) {

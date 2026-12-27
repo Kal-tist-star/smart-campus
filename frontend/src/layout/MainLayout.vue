@@ -159,8 +159,13 @@ const menus = computed(() =>
   role === ROLE.ADMIN ? ADMIN_MENUS : role === ROLE.TEACHER ? TEACHER_MENUS : STUDENT_MENUS)
 const moreVisible = ref(false)
 const menuLinks = computed(() => menus.value.filter(item => item.path))
-const mobileItems = computed(() => menuLinks.value.length > 5 ? menuLinks.value.slice(0, 4) : menuLinks.value)
-const extraItems = computed(() => menuLinks.value.slice(mobileItems.value.length))
+const mobileItems = computed(() => {
+  if (role === ROLE.STUDENT) {
+    return ['/home', '/courses', '/ai', '/scores'].map(path => menuLinks.value.find(item => item.path === path)).filter(Boolean)
+  }
+  return menuLinks.value.length > 5 ? menuLinks.value.slice(0, 4) : menuLinks.value
+})
+const extraItems = computed(() => menuLinks.value.filter(item => !mobileItems.value.some(pinned => pinned.path === item.path)))
 const shortLabels = {
   '/courses': '选课', '/scores': '成绩', '/ai': '助手', '/notices': '公告', '/academic': '学业',
   '/approvals': '审批', '/admin/dashboard': '看板', '/admin/basic': '数据',

@@ -15,6 +15,9 @@ public class CurrentSemester {
     private final String semester;
 
     public CurrentSemester(@Value("${app.current-semester:2026-2027-1}") String semester) {
+        if (semester == null || !semester.matches("\\d{4}-\\d{4}-[12]")
+                || Integer.parseInt(semester.substring(5, 9)) != Integer.parseInt(semester.substring(0, 4)) + 1)
+            throw new IllegalArgumentException("CURRENT_SEMESTER 必须为连续学年与学期（示例：2026-2027-1）");
         this.semester = semester;
     }
 

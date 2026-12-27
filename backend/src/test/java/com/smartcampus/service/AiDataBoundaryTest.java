@@ -3,6 +3,7 @@ package com.smartcampus.service;
 import com.smartcampus.ai.ChatResult;
 import com.smartcampus.ai.LlmClient;
 import com.smartcampus.dto.ChatMessage;
+import com.smartcampus.dto.KbSource;
 import com.smartcampus.entity.AiConversation;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,6 +44,12 @@ class AiDataBoundaryTest {
         lenient().when(cloud.isConfigured()).thenReturn(true);
         when(local.chatWithTools(anyList(), anyList())).thenReturn(new ChatResult("本地回答", List.of()));
         when(cloud.chatWithTools(anyList(), anyList())).thenReturn(new ChatResult("公共制度", List.of()));
+        KbSource policy = new KbSource();
+        policy.setTitle("演示制度");
+        policy.setSource("kb/示例.md");
+        policy.setContent("已核实示例制度");
+        lenient().when(kb.searchPolicies(anyString())).thenReturn(List.of(policy));
+        lenient().when(kb.search(anyString())).thenReturn(List.of(policy));
     }
 
     @AfterEach
@@ -69,7 +76,7 @@ class AiDataBoundaryTest {
     void personalQuestionsStayLocalInBothTransports() {
         when(history.loadHistory(5L, "student-42", 10)).thenReturn(List.of(new ChatMessage("user", "个人历史消息")));
         service.chat("我的离散数学成绩公布了吗", 5L);
-        service.chatWithFunction("查询本人成绩", null);
+        service.chatWithFunction("帮我查离散数学成绩", null);
         service.streamChat("帮我退掉离散数学", 5L, "student-42", mock(SseEmitter.class));
         verify(local, atLeast(2)).chatWithTools(anyList(), anyList());
         verify(local).chatStream(anyList(), any(), any(), any());
@@ -117,10 +124,8 @@ class AiDataBoundaryTest {
     void unifiedFallbackAndGreetingNeverSendSensitiveText() {
         when(local.isConfigured()).thenReturn(true);
         when(local.chatWithTools(anyList(),anyList())).thenThrow(new RuntimeException("offline"));
-        org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
-                () -> service.unifiedChat("二班林宁 123456",null));
-        org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
-                () -> service.unifiedChat("你好，二班林宁电话 123456",null));
+        org.junit.jupiter.api.Assertions.assertTrue(service.unifiedChat("二班林宁 123456",null).getAnswer().contains("暂时无法生成"));
+        org.junit.jupiter.api.Assertions.assertTrue(service.unifiedChat("你好，二班林宁电话 123456",null).getAnswer().contains("暂时无法生成"));
         verify(cloud,never()).chatWithTools(anyList(),anyList());
     }
 
@@ -135,5 +140,26 @@ class AiDataBoundaryTest {
     void policyKeywordsAreNotPermission() {
         service.unifiedChat("请假政策适用于二班同学的诊断书吗",null);
         verify(cloud,never()).chatWithTools(anyList(),anyList());
+    }
+    @Test
+    void noPolicyEvidenceNeverInvokesModel() {
+        when(kb.searchPolicies("退课需要什么条件？")).thenReturn(List.of());
+        var response = service.unifiedChat("退课需要什么条件？", null);
+        org.junit.jupiter.api.Assertions.assertTrue(response.getAnswer().contains("不能替学校确认规定"));
+        verify(cloud, never()).chatWithTools(anyList(), anyList());
+        verify(local, never()).chatWithTools(anyList(), anyList());
+        verify(history).saveAssistantMessage(5L, response.getAnswer(), List.of(), List.of());
+    }
+
+    @Test
+    void naturalGpaQuestionAnswersFromAuthenticatedRecordsWithoutModel() {
+        var card = java.util.Map.<String, Object>of("cardType", "page_preview", "summary", "本学期 GPA 3.70");
+        when(tools.academicCard(eq("student-42"), any())).thenReturn(card);
+        var response = service.unifiedChat("我现在想知道本学期绩点是多少，有什么提升建议？", null);
+        org.junit.jupiter.api.Assertions.assertTrue(response.getAnswer().contains("GPA 3.70"));
+        org.junit.jupiter.api.Assertions.assertTrue(response.getAnswer().contains("复习计划"));
+        verifyNoInteractions(kb);
+        verify(local, never()).chatWithTools(anyList(), anyList());
+        verify(cloud, never()).chatWithTools(anyList(), anyList());
     }
 }

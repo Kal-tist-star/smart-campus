@@ -69,9 +69,7 @@
           </el-form-item>
           <el-form-item label="学期" required>
             <el-select v-model="form.semester" style="width:100%" placeholder="请选择学期">
-              <el-option label="2026-2027-1" value="2026-2027-1" />
-              <el-option label="2025-2026-2" value="2025-2026-2" />
-              <el-option label="2025-2026-1" value="2025-2026-1" />
+              <el-option v-for="option in SEMESTER_OPTIONS" :key="option.value" :label="option.label" :value="option.value" />
             </el-select>
           </el-form-item>
           <el-form-item label="任课教师">
@@ -120,6 +118,7 @@
 </template>
 
 <script setup>
+import { SEMESTER_OPTIONS } from "../../utils/semester"
 import { reactive, ref, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { departmentApi, majorApi, clazzApi, studentApi, teacherApi, courseApi } from '../../api'
