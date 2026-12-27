@@ -29,6 +29,7 @@ import java.util.Map;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
@@ -103,8 +104,8 @@ class AiChatControllerTest extends SecurityWebTestSupport {
     // ---------- 空 Key 优雅降级：真实 AiChatService + 真实 DeepSeekLmClient ----------
 
     @Test
-    @DisplayName("学生 POST /api/ai/chat（空 DeepSeek Key）→ HTTP 200, code=500（优雅降级，与冒烟结论一致）")
-    void chat_emptyDeepSeekKey_degradesToHttp200Code500() throws Exception {
+    @DisplayName("学生 POST /api/ai/chat（无模型、无制度依据）→ 200，明确拒答并保留会话")
+    void chat_emptyDeepSeekKey_refusesWithoutEvidenceAndPersists() throws Exception {
         stubConversation(7L);
 
         mockMvc.perform(post("/api/ai/chat")
@@ -112,16 +113,16 @@ class AiChatControllerTest extends SecurityWebTestSupport {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"message\":\"期末成绩什么时候出？\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(500))
-                .andExpect(jsonPath("$.message").value(containsString("DEEPSEEK_API_KEY")));
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.answer").value(containsString("不能替学校确认规定")));
 
-        // 降级发生在「保存用户消息之后、回答落库之前」：没有 assistant 消息、没有问答日志
+        // 拒答本身就是可追溯结果，刷新会话不会只剩用户问题。
         verify(conversationService).saveUserMessage(eq(7L), eq("期末成绩什么时候出？"));
-        verify(conversationService, never()).saveAssistantMessage(any(), any(), any(), any());
+        verify(conversationService).saveAssistantMessage(eq(7L), contains("不能替学校确认规定"), eq(List.of()), eq(List.of()));
     }
 
     @Test
-    @DisplayName("云端模式下，个人办理缺少本地模型时返回本地错误，不回退云端")
+    @DisplayName("云端模式下，个人办理缺少本地模型时给出安全降级入口，不回退云端")
     void chatFunc_requiresLocalClientEvenWhenCloudIsConfigured() throws Exception {
         stubConversation(8L);
         when(aiToolService.getTools()).thenReturn(List.of());
@@ -131,8 +132,10 @@ class AiChatControllerTest extends SecurityWebTestSupport {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"message\":\"帮我退掉高数\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(500))
-                .andExpect(jsonPath("$.message").value(containsString("ollama")));
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.answer").value(containsString("暂时无法生成回答")))
+                .andExpect(jsonPath("$.data.answer").value(containsString("课程与选课")));
+        verify(conversationService).saveAssistantMessage(eq(8L), contains("暂时无法生成回答"), eq(List.of()), eq(List.of()));
     }
 
     @Test
